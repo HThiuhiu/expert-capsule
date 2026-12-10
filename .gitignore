@@ -34,3 +34,6 @@ __pycache__/
 venv/
 build/
 dist/
+
+# Fine-tuning outputs (models, eval on private data)
+/runs/
