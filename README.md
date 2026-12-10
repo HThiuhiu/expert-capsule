@@ -104,6 +104,41 @@ See a sample capsule built from synthetic data for a fictional person: [examples
 
 Every model answer is cached on disk: reruns, new domains or more turns only pay for what is new.
 
+## Recall: your own precedents for a new task (RAG)
+
+Rules are a summary. `capsule recall` goes back to the evidence: for a new task it finds your past corrections,
+the capsule's rules and passages of your own documents that apply, and `capsule ask` answers with them.
+
+```bash
+capsule recall "prove that Var(X+Y) = Var X + Var Y for independent X, Y" --domain toan-xac-suat-thong-ke
+capsule ask "review my experiment plan" --rerank        # answer that cites [id] of each precedent it uses
+capsule recall-eval --rerank                            # retrieval benchmark, below
+```
+
+- **Hybrid search**: BM25 over words and word bigrams (most Vietnamese words are two syllables) plus bge-m3
+  vectors (`capsule.embed: gpu | local | cache`), fused by reciprocal rank. `--rerank` re-scores the top 20 with a
+  cross-encoder (Qwen3-Reranker-0.6B, run on the GPU server; scores are cached, so re-runs are reproducible).
+- **Guardrails**: retrieved text goes inside `<data>` and is never followed as instructions; an answer that cites an
+  id it was not given is rejected and asked again once; with no precedent, `ask` says so instead of guessing;
+  `--floor` drops weak re-ranked matches.
+- **Benchmark** (`capsule recall-eval`, written to `data/lite/<slug>/recall_eval.json`): leave-one-out over rules
+  built from two or more sessions. The query is what the AI saw before an answer the user corrected (start of the
+  session and the request). The pool is every correction **dated before** that session, from other sessions. A hit
+  is another correction behind the same rule.
+
+First run (2026-12-10, one user, 53 queries over two capsules, about 70 to 115 candidates per query):
+
+| Method | hit@5, capsule A (19 queries) | hit@5, capsule B (34 queries) |
+|---|---|---|
+| random | 0.12 | 0.16 |
+| BM25 | 0.42 | 0.44 |
+| dense (bge-m3) | 0.37 | 0.26 |
+| hybrid (RRF) | 0.42 | 0.32 |
+| hybrid + re-rank | **0.53** | 0.35 |
+
+Every method finds a precedent about three times as often as chance. With this few queries the intervals overlap
+(for example 0.32 to 0.73 for the best cell), so no method is shown to beat BM25 yet.
+
 ## Status and limitations
 
 - **Not validated yet.** The built-in quick check is small (15 items), noisy, and judged by the same model family. On
