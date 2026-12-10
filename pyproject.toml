@@ -21,6 +21,7 @@ classifiers = [
 anthropic = ["anthropic>=1.0"]                                   # model anthropic/...
 embed = ["numpy>=1.26", "sentence-transformers>=3.0"]            # capsule.embed: local
 gpu = ["numpy>=1.26", "paramiko>=3.0"]                           # capsule.embed: gpu (máy chủ qua SSH)
+docs = ["pypdf>=4"]                                             # capsule docs: PDF
 dev = ["pytest>=8"]
 
 [project.scripts]

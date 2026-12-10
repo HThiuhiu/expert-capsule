@@ -4,6 +4,7 @@
   capsule status                          Đang ở bước nào, lệnh kế tiếp là gì
   capsule ingest [export]                 Bước 1
   capsule domains                         Bước 2, in danh sách lĩnh vực để chọn
+  capsule docs <file|thư mục> --domain a  Thêm tài liệu tự viết (PDF, DOCX, MD) làm bằng chứng cho lĩnh vực a
   capsule build --domains a,b             Bước 3 đến 6
   capsule review                          Bước 7
   capsule package [--target ...]          Bước 8
@@ -76,6 +77,35 @@ def cmd_domains(args) -> int:
     print(domains.table(d))
     print()
     print(domains.summary(d))
+    return 0
+
+
+def cmd_docs(args) -> int:
+    from . import docmine
+    from . import domains as dom_mod
+    cfg = _cfg(args)
+    d = dom_mod.load(cfg)
+    if d and args.domain not in {g["slug"] for g in d["domains"]}:
+        print(f"Không có lĩnh vực: {args.domain}. Xem `capsule domains`.", file=sys.stderr)
+        return 2
+    path = Path(args.path)
+    if not path.exists():
+        print(f"Không thấy {path}", file=sys.stderr)
+        return 2
+    try:
+        st = docmine.run_docs(cfg, make_llm(cfg), path, args.domain)
+    except NeedAgents as e:
+        return _need(e)
+    except RuntimeError as e:
+        print(str(e), file=sys.stderr)
+        return 2
+    print(f"{st['documents']} tài liệu, {st['sections']} đoạn ({st['new_sections']} đoạn mới đọc), "
+          f"{st['events']} chuẩn có trích dẫn cho lĩnh vực {args.domain}.")
+    if st["scanned_pages"]:
+        print(f"{st['scanned_pages']} trang scan không có chữ: bỏ qua (chưa có OCR).")
+    for name, why in st["skipped"]:
+        print(f"  bỏ qua {name}: {why}")
+    print("Chạy lại `capsule build --domains ...` để đưa vào tổng hợp luật.")
     return 0
 
 
@@ -261,6 +291,11 @@ def main(argv: list[str] | None = None) -> int:
     s = sub.add_parser("domains", help="Bước 2: gán lĩnh vực, in danh sách để chọn")
     s.add_argument("--force", action="store_true", help="gán lại từ đầu")
     s.set_defaults(fn=cmd_domains)
+
+    s = sub.add_parser("docs", help="Thêm tài liệu tự viết (PDF, DOCX, Markdown) làm bằng chứng")
+    s.add_argument("path", help="file hoặc thư mục")
+    s.add_argument("--domain", required=True, help="slug lĩnh vực (xem `capsule domains`)")
+    s.set_defaults(fn=cmd_docs)
 
     s = sub.add_parser("build", help="Bước 3 đến 6")
     s.add_argument("--domains", help="slug lĩnh vực, cách nhau bằng dấu phẩy (xem `capsule domains`)")
