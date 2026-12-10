@@ -7,7 +7,7 @@ from __future__ import annotations
 from collections import Counter
 
 from . import domains as dom_mod
-from . import mine, prefilter, quickcheck, review, synthesize
+from . import docmine, mine, prefilter, quickcheck, review, synthesize
 from .common import NeedAgents, read_jsonl, settings, work_dir, write_json
 
 
@@ -51,6 +51,8 @@ def run(cfg, llm, sessions, chosen: list[str], deep: bool = False, turns: int | 
     # Bước 4
     events, moves = _stage(lambda: mine.run_mine(cfg, llm, sessions, sel),
                            lambda: mine.run_moves(cfg, llm, sessions, labels, chosen))
+    # tài liệu tự viết (`capsule docs`): thêm bằng chứng cho Bước 5, Bước 6 bỏ qua (không có câu trả lời AI)
+    events = docmine.merge_into(cfg, events, chosen)
     # Bước 6 (chọn trước phần giữ lại để Bước 5 không thấy)
     hold = quickcheck.pick_holdout(events, by_sid, chosen, st["quickcheck_n"])
     hold_sessions = {e["session_id"] for e in hold}
