@@ -46,3 +46,21 @@ On held-out (later) pairs, for each model:
 
 Each accuracy comes with a 95% Wilson interval; the test set has a few dozen pairs, so read the intervals.
 `runs/samples.json` holds a few greedy generations per model next to the prompt (private, not committed).
+
+## Results (2026-12-10)
+
+One user's history, Qwen2.5-1.5B-Instruct, RTX 3060 (capped at 5.5 GB), `MAXLEN=1536`. After the length
+filter: SFT 467 train rows, DPO 600 train pairs; test = 87 pairs (24 strong, 63 weak) and 59 SFT rows.
+
+| Model | pref_acc (all) | reward_acc (all) | sft_nll |
+|---|---|---|---|
+| base | 0.425 [0.327, 0.530] | n/a | 2.682 |
+| SFT | 0.437 [0.337, 0.541] | 0.483 [0.381, 0.586] | **2.561** |
+| SFT + DPO (lr 5e-6) | 0.437 [0.337, 0.541] | 0.506 [0.403, 0.608] | 2.562 |
+| SFT + DPO (lr 5e-5) | 0.437 [0.337, 0.541] | 0.506 [0.403, 0.608] | 2.585 |
+
+- **SFT works**: NLL on later accepted answers drops from 2.68 to 2.56.
+- **DPO at lr 5e-6 learned nothing** (dev loss 0.691 ≈ ln 2, reward margin ≈ 0.04). The default is now 5e-5.
+- **DPO at lr 5e-5 learns on dev** (dev loss 0.568, reward accuracy 0.64, margin 0.42 on 53 dev pairs)
+  **but does not carry over to the test chats**: every test interval still contains 0.5. With under a hundred
+  test pairs, a preference shift this small cannot be measured; more pairs (or more users) are needed.
