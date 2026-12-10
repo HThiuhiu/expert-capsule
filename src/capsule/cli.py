@@ -9,6 +9,9 @@
   capsule review                          Bước 7
   capsule package [--target ...]          Bước 8
   capsule correct "<lời sửa>" --domain a  Bước 9, ghi một bản ghi sửa
+  capsule recall "<việc>" [--rerank]      Tìm tiền lệ của bạn (tìm lai BM25 + vector, xếp lại)
+  capsule ask "<việc>" [--rerank]         Trả lời theo tiền lệ, có trích nguồn
+  capsule recall-eval [--rerank]          Đo truy xuất theo thời gian
   capsule queue status|bundle|import      Hàng đợi subagent khi vai LLM là `agent/...`
 
 Mọi lệnh chạy trong thư mục làm việc hiện tại, hoặc `capsule -C <thư mục> <lệnh>`.
@@ -261,6 +264,58 @@ class _Version(argparse.Action):
         parser.exit()
 
 
+def _retriever(args, cfg, extra=()):
+    from . import recall
+    if args.embed:
+        cfg.raw.setdefault("capsule", {})["embed"] = args.embed
+    return recall.retriever_from(cfg, _sessions(cfg), rerank=args.rerank, extra_texts=list(extra))
+
+
+def cmd_recall(args) -> int:
+    cfg = _cfg(args)
+    r = _retriever(args, cfg, [args.task])
+    hits = r.search(args.task, k=args.k, rerank_top=20 if args.rerank else 0, floor=args.floor,
+                    domain=args.domain)
+    if not hits:
+        print("Không tìm thấy tiền lệ nào cho việc này.")
+    for h in hits:
+        print(f"[{h.item.id}] {h.item.kind} | {h.item.cite} | {h.score:.3f}\n  " +
+              h.item.text.replace("\n", "\n  ")[:600])
+    return 0
+
+
+def cmd_ask(args) -> int:
+    from . import recall
+    cfg = _cfg(args)
+    r = _retriever(args, cfg, [args.task])
+    hits = r.search(args.task, k=args.k, rerank_top=20 if args.rerank else 0, floor=args.floor,
+                    domain=args.domain)
+    try:
+        out = recall.ask(cfg, make_llm(cfg), args.task, hits)
+    except NeedAgents as e:
+        return _need(e)
+    if out["answer"] is None:
+        print(out["note"])
+        return 1
+    print(out["answer"])
+    if out["citations"]:
+        print("\nNguồn:")
+        for c in out["citations"]:
+            print(f"  [{c}] {out['sources'].get(c, '')}")
+    return 0
+
+
+def cmd_recall_eval(args) -> int:
+    import json
+    from . import recall
+    cfg = _cfg(args)
+    if args.embed:
+        cfg.raw.setdefault("capsule", {})["embed"] = args.embed
+    res = recall.eval_and_save(cfg, _sessions(cfg), rerank=args.rerank)
+    print(json.dumps(res, ensure_ascii=False, indent=1))
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     from .workspace import MODELS, save_pending_command, strip_global
     argv = list(sys.argv[1:] if argv is None else argv)
@@ -335,6 +390,22 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("update", help="Bước 9: cập nhật từ bản ghi sửa (giai đoạn 3)")
     s.set_defaults(fn=cmd_update)
+
+    for name, fn, hp in (("recall", cmd_recall, "Tìm tiền lệ của bạn (lời sửa, luật, đoạn tài liệu) cho một việc mới"),
+                         ("ask", cmd_ask, "Trả lời một việc theo tiền lệ của bạn, có trích nguồn [id]")):
+        s = sub.add_parser(name, help=hp)
+        s.add_argument("task", help="việc / câu hỏi")
+        s.add_argument("--domain", help="chỉ tìm trong lĩnh vực này")
+        s.add_argument("-k", type=int, default=5, help="số tiền lệ (mặc định 5)")
+        s.add_argument("--rerank", action="store_true", help="xếp lại bằng cross-encoder trên GPU (env GPU_PW)")
+        s.add_argument("--floor", type=float, default=0.0, help="với --rerank: bỏ tiền lệ có điểm dưới mức này")
+        s.add_argument("--embed", choices=["off", "cache", "local", "gpu"], help="ghi đè capsule.embed")
+        s.set_defaults(fn=fn)
+
+    s = sub.add_parser("recall-eval", help="Đo truy xuất: BM25, vector, lai, lai + rerank (chia theo thời gian)")
+    s.add_argument("--rerank", action="store_true")
+    s.add_argument("--embed", choices=["off", "cache", "local", "gpu"])
+    s.set_defaults(fn=cmd_recall_eval)
 
     s = sub.add_parser("install", help="Đưa capsule vào AI: zip (Claude.ai) | claude-code (thư mục skills)")
     s.add_argument("--target", choices=["zip", "claude-code"], default="zip")

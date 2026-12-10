@@ -157,6 +157,21 @@ văn phong, và Bước 6 đọc 15 cặp câu hỏi và câu trả lời AI đ�
 Tên mục trong giao diện các hãng có thể đổi theo phiên bản. Mỗi capsule có sẵn hướng dẫn chi tiết ở
 `exports/HUONG_DAN_CAI.md`.
 
+## Tìm tiền lệ cho việc mới (RAG)
+
+Luật chỉ là bản tóm tắt. `capsule recall` quay về bằng chứng: với một việc mới, nó tìm lời sửa cũ của bạn, luật
+trong capsule và đoạn tài liệu bạn viết có liên quan; `capsule ask` trả lời dựa trên chúng, trích nguồn `[id]`.
+
+```bash
+capsule recall "chứng minh Var(X+Y) = Var X + Var Y khi X, Y độc lập" --domain toan-xac-suat-thong-ke
+capsule ask "góp ý kế hoạch thí nghiệm của tôi" --rerank
+capsule recall-eval --rerank
+```
+
+Tìm lai: BM25 (từ và cặp từ liền nhau) cộng vector bge-m3, gộp bằng reciprocal rank; `--rerank` xếp lại top 20
+bằng Qwen3-Reranker-0.6B trên GPU. Chống bịa: câu trả lời trích id không có trong kết quả tìm thì bị loại và hỏi lại
+một lần; không có tiền lệ thì nói không có. Kết quả đo lần đầu (2026-12-10) ở README tiếng Anh, mục Recall.
+
 ## Quyền riêng tư
 
 - Che bí mật và PII bằng regex **ngay lúc ingest**, trước mọi lệnh gọi LLM.
