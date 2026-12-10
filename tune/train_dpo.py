@@ -22,7 +22,7 @@ def main():
     ap.add_argument("--out", default="runs/dpo")
     ap.add_argument("--max-len", type=int, default=1024)
     ap.add_argument("--epochs", type=float, default=2)
-    ap.add_argument("--lr", type=float, default=5e-6)
+    ap.add_argument("--lr", type=float, default=5e-5)
     ap.add_argument("--beta", type=float, default=0.1)
     ap.add_argument("--rank", type=int, default=16)
     ap.add_argument("--strong-only", action="store_true")
